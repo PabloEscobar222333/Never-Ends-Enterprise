@@ -82,8 +82,10 @@ export function buildFilters(q, { add }, { includeHidden = false } = {}) {
 router.get('/', asyncHandler(async (req, res) => {
   const q = req.query;
   const pb = paramBuilder();
-  const whereSql = buildFilters(q, pb);
   const sort = SORTS[q.sort] ? q.sort : 'popular';
+  let whereSql = buildFilters(q, pb);
+  // "Top rated" only lists products customers have actually rated.
+  if (sort === 'top_rated') whereSql += `${whereSql ? ' AND' : 'WHERE'} p.review_count > 0`;
   const limit = clampInt(q.limit, 1, 48, 12);
   const page = clampInt(q.page, 1, 1000, 1);
   const offset = (page - 1) * limit;

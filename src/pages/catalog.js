@@ -266,7 +266,15 @@ async function load(params) {
       ? `Showing <strong>${from}–${to}</strong> of <strong>${data.total}</strong> radiator${data.total === 1 ? '' : 's'}`
       : 'No radiators found';
     root.querySelector('[data-show-results]').textContent = `Show ${data.total} result${data.total === 1 ? '' : 's'}`;
-    if (!data.products.length) {
+    if (!data.products.length && params.get('sort') === 'top_rated') {
+      grid.innerHTML = `
+        <div class="empty-state" style="grid-column:1/-1">
+          <div class="empty-icon">${icon('star')}</div>
+          <h2>No rated radiators yet</h2>
+          <p>Radiators show up here once customers have rated them${[...params.keys()].some((k) => k !== 'sort') ? ' and they match your filters' : ''}.</p>
+          <a class="btn btn-black" href="/shop">See all radiators</a>
+        </div>`;
+    } else if (!data.products.length) {
       grid.innerHTML = `
         <div class="empty-state" style="grid-column:1/-1">
           <div class="empty-icon">${icon('search')}</div>
