@@ -210,3 +210,5 @@ body.is-dashboard { background: var(--bg-soft); }
 .brand-nomatch { display: flex; gap: 10px; align-items: flex-start; padding: 10px; font-size: var(--fs-sm); color: var(--danger); }
 .brand-nomatch .i { flex: none; margin-top: 2px; }
 .ac-field .field-error { margin-top: 2px; }
+.fit-mode { margin: 4px 0 6px; max-width: 560px; }
+.fit-mode .field-hint { margin-top: 2px; }

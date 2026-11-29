@@ -121,7 +121,7 @@ export async function render(main, { params, query }) {
           <span class="divider-v" aria-hidden="true"></span>
           <div><small>Vehicle type</small><strong title="${escapeHtml(product.category || '')}">${escapeHtml(product.category || '—')}</strong></div>
           <span class="divider-v" aria-hidden="true"></span>
-          <div><small>Fits</small><strong>${universal ? 'Most cars' : `${product.compatibility.length} model${product.compatibility.length === 1 ? '' : 's'}`}</strong></div>
+          <div><small>Fits</small><strong>${universal ? 'Most cars' : product.compatibility.length ? `${product.compatibility.length} model${product.compatibility.length === 1 ? '' : 's'}` : 'Ask us'}</strong></div>
         </div>
 
         ${product.description ? `

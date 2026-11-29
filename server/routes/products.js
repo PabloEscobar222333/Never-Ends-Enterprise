@@ -248,9 +248,11 @@ function parseProductBody(b, existingImages = [], productId = null) {
   const condition = ['New', 'Used', 'Refurbished'].includes(b.condition) ? b.condition : 'New';
   const stock = b.stock === 'Out of Stock' ? 'Out of Stock' : 'In Stock';
   const status = b.status === 'Hidden' ? 'Hidden' : 'Live';
-  const universal = !!b.universal_fit;
+  // Fitment: specific cars, universal fit, or none / N/A (no vehicles listed).
+  const fitMode = ['specific', 'universal', 'none'].includes(b.fit_mode) ? b.fit_mode : (b.universal_fit ? 'universal' : 'specific');
+  const universal = fitMode === 'universal';
 
-  const compatibility = universal ? [] : (Array.isArray(b.compatibility) ? b.compatibility : []).slice(0, 60).map((c) => {
+  const compatibility = fitMode !== 'specific' ? [] : (Array.isArray(b.compatibility) ? b.compatibility : []).slice(0, 60).map((c) => {
     const make = trimOrNull(c?.make, 100);
     const model = trimOrNull(c?.model, 100);
     const years = trimOrNull(c?.years, 20);
@@ -277,7 +279,7 @@ function parseProductBody(b, existingImages = [], productId = null) {
     part_number: trimOrNull(b.part_number, 100),
     description: trimOrNull(b.description, 5000),
     featured: !!b.featured,
-    compatibility_text: universal ? 'Universal Fit' : null,
+    compatibility_text: universal ? 'Universal Fit' : fitMode === 'none' ? 'N/A' : null,
     images,
   };
 }

@@ -13,6 +13,11 @@ import { navigate } from '../../router.js';
 
 const STEPS = ['Type', 'Details', 'Fitment', 'Photos']; // step 0 (type) is not shown
 const MAX_PHOTOS = 5;
+const FIT_HINTS = {
+  specific: 'Add each car brand and model this radiator fits.',
+  universal: 'Shown to customers as "Universal fit — suitable for most cars".',
+  none: 'No vehicles listed. Customers are asked to send their car details on WhatsApp so you can check.',
+};
 const MAX_BYTES = 2 * 1024 * 1024;
 
 export async function renderForm(ui, id) {
@@ -23,12 +28,12 @@ export async function renderForm(ui, id) {
   const tax = settings.vehicle_taxonomy || {};
   let p = {
     main_type: 'parts', name: '', brand: '', category: '', part_number: '', condition: 'New', price: '', stock: 'In Stock',
-    status: 'Live', featured: false, description: '', universal_fit: false, compatibility: [], images: [],
+    status: 'Live', featured: false, description: '', fit_mode: 'specific', compatibility: [], images: [],
   };
   if (id) {
     try {
       const data = await apiRequest(`/owner/products/${id}`);
-      p = { ...p, ...data, price: String(data.price), universal_fit: data.compatibility_text === 'Universal Fit', images: data.images.map((src) => ({ src })) };
+      p = { ...p, ...data, price: String(data.price), fit_mode: data.compatibility_text === 'Universal Fit' ? 'universal' : data.compatibility_text === 'N/A' ? 'none' : 'specific', images: data.images.map((src) => ({ src })) };
     } catch (err) {
       ui.content.innerHTML = `<div class="panel"><p class="field-error">${escapeHtml(err.message)}</p><a class="btn btn-black" href="/dashboard/products">Back</a></div>`;
       return;
@@ -100,8 +105,11 @@ export async function renderForm(ui, id) {
     },
     () => `
       <h2>Which cars does it fit?</h2>
-      <label class="switch"><input type="checkbox" name="universal_fit" ${p.universal_fit ? 'checked' : ''} /> Universal fit (fits most vehicles)</label>
-      <div data-fit-area ${p.universal_fit ? 'hidden' : ''} style="display:grid;gap:14px">
+      <fieldset class="field fit-mode"><legend class="sr-only">Fitment</legend>
+        <div class="segmented">${[['specific', 'Specific cars'], ['universal', 'Universal fit'], ['none', 'None / N/A']].map(([v, l]) => `<label><input type="radio" name="fit_mode" value="${v}" ${p.fit_mode === v ? 'checked' : ''} /><span>${l}</span></label>`).join('')}</div>
+        <p class="field-hint" data-fit-hint>${FIT_HINTS[p.fit_mode]}</p>
+      </fieldset>
+      <div data-fit-area ${p.fit_mode !== 'specific' ? 'hidden' : ''} style="display:grid;gap:14px">
         <div class="fit-builder">
           <div class="field"><label for="fb-make">Brand</label><select id="fb-make" class="select">${makeOptions(tax).replace('Any brand', 'Choose brand')}</select></div>
           <div class="field"><label for="fb-model">Model</label><select id="fb-model" class="select" disabled><option value="">Choose model</option></select></div>
@@ -169,7 +177,7 @@ export async function renderForm(ui, id) {
       p.status = f.status_live.checked ? 'Live' : 'Hidden';
       p.featured = f.featured.checked;
     }
-    if (step === 2) p.universal_fit = f.universal_fit.checked;
+    if (step === 2) p.fit_mode = f.querySelector('[name="fit_mode"]:checked')?.value || 'specific';
   };
 
   const validate = () => {
@@ -183,7 +191,7 @@ export async function renderForm(ui, id) {
         p.brand = known;
       }
     }
-    if (step === 2 && !p.universal_fit && !p.compatibility.length) return 'Add at least one vehicle, or tick Universal fit.';
+    if (step === 2 && p.fit_mode === 'specific' && !p.compatibility.length) return 'Add at least one vehicle, or choose Universal fit or None / N/A.';
     if (step === 3 && !p.images.length) return 'Add at least one photo so customers can see the radiator.';
     return null;
   };
@@ -217,7 +225,7 @@ export async function renderForm(ui, id) {
     const body = {
       main_type: p.main_type, name: p.name, brand: p.brand, category: p.category, part_number: p.part_number, condition: p.condition,
       price: p.price, stock: p.stock, status: p.status, featured: p.featured, description: p.description,
-      universal_fit: p.universal_fit, compatibility: p.universal_fit ? [] : p.compatibility, images: p.images.map((i) => i.src),
+      fit_mode: p.fit_mode, universal_fit: p.fit_mode === 'universal', compatibility: p.fit_mode === 'specific' ? p.compatibility : [], images: p.images.map((i) => i.src),
     };
     try {
       const res = id
@@ -264,7 +272,12 @@ export async function renderForm(ui, id) {
   });
 
   form.addEventListener('change', (e) => {
-    if (step === 2 && e.target.name === 'universal_fit') form.querySelector('[data-fit-area]').hidden = e.target.checked;
+    if (step === 2 && e.target.name === 'fit_mode') {
+      p.fit_mode = e.target.value;
+      form.querySelector('[data-fit-area]').hidden = p.fit_mode !== 'specific';
+      form.querySelector('[data-fit-hint]').textContent = FIT_HINTS[p.fit_mode];
+      errorEl().textContent = '';
+    }
   });
 
   // One toast per message: leaving the box and pressing Next in the same moment should not stack two.
