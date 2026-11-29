@@ -28,29 +28,17 @@ const publicUser = (u) => u && ({
   avatar_url: u.avatar_url, role: u.role,
 });
 
-async function findByIdentifier(identifier) {
-  const value = String(identifier || '').trim();
-  if (isEmail(value)) {
-    const [user] = await query(`SELECT * FROM users WHERE LOWER(email) = LOWER($1)`, [value]);
-    return { user, email: value.toLowerCase(), phone: null };
-  }
-  const phone = normalizePhone(value);
-  if (!phone) throw httpError(400, 'Enter a valid email address or phone number.');
+// The owner signs in with phone number + PIN only (no email, no Google). Customers use Google or email + password.
+async function findOwnerByPhone(value) {
+  const phone = normalizePhone(String(value || '').trim());
+  if (!phone || isEmail(String(value || '').trim())) throw httpError(400, 'Enter the shop phone number, e.g. 024 123 4567.');
   const [user] = await query(
-    `SELECT * FROM users WHERE regexp_replace(phone, '\\D', '', 'g') = $1`,
+    `SELECT * FROM users WHERE role = 'owner' AND regexp_replace(phone, '\\D', '', 'g') = $1`,
     [phoneDigits(phone)],
   );
-  return { user, email: null, phone };
+  return user;
 }
-
-// Owner login step 1: email or phone → ask for the PIN. Customers sign in with Google or email + password instead.
-router.post('/identify', signInLimit, asyncHandler(async (req, res) => {
-  const { identifier, intent } = req.body || {};
-  const { user } = await findByIdentifier(identifier);
-  if (user?.role === 'owner') return res.json({ next: 'pin' });
-  if (intent === 'owner') throw httpError(403, 'No shop owner account matches that email or phone.');
-  throw httpError(400, 'Please sign in with Google, or with your email and password.');
-}));
+const OWNER_USES_PIN = 'The shop owner signs in with phone number and PIN at /dashboard/login.';
 
 // ---- Customer email + password ----
 // The password is for this website only. We never ask for (or could check) someone's email account password.
@@ -130,11 +118,11 @@ router.post('/email/register', emailIpLimit, registerLimit, asyncHandler(async (
   res.status(201).json({ token: signToken(user, remember), user: publicUser(user), needs_name: !user.display_name });
 }));
 
-// Owner PIN sign-in.
+// Owner sign-in: phone number + PIN.
 router.post('/login', signInLimit, asyncHandler(async (req, res) => {
-  const { identifier, pin, remember } = req.body || {};
-  const { user } = await findByIdentifier(identifier);
-  if (!user || user.role !== 'owner' || !user.pin_hash) throw httpError(401, 'Email/phone or PIN is incorrect.');
+  const { phone, pin, remember } = req.body || {};
+  const user = await findOwnerByPhone(phone);
+  if (!user || !user.pin_hash) throw httpError(401, 'Phone number or PIN is incorrect.');
 
   if (user.pin_locked_until && new Date(user.pin_locked_until) > new Date()) {
     const mins = Math.ceil((new Date(user.pin_locked_until) - Date.now()) / 60000);
@@ -163,9 +151,9 @@ router.post('/login', signInLimit, asyncHandler(async (req, res) => {
   res.json({ token: signToken(user, !!remember), user: publicUser(user) });
 }));
 
-// Google sign-in: verify the Firebase ID token, then issue our own JWT.
+// Google sign-in (customers only): verify the Firebase ID token, then issue our own JWT.
 router.post('/google', googleLimit, asyncHandler(async (req, res) => {
-  const { idToken, remember, intent } = req.body || {};
+  const { idToken, remember } = req.body || {};
   if (!idToken) throw httpError(400, 'Missing Google token.');
   const decoded = await verifyGoogleIdToken(idToken);
   const email = decoded.email ? decoded.email.toLowerCase() : null;
@@ -173,6 +161,7 @@ router.post('/google', googleLimit, asyncHandler(async (req, res) => {
   let [user] = await query(`SELECT * FROM users WHERE google_id = $1`, [decoded.uid]);
   if (!user && email && decoded.email_verified) {
     [user] = await query(`SELECT * FROM users WHERE LOWER(email) = $1`, [email]);
+    if (user?.role === 'owner') throw httpError(403, OWNER_USES_PIN); // never link Google to the owner account
     if (user) {
       [user] = await query(
         `UPDATE users SET google_id = $2, avatar_url = COALESCE(avatar_url, $3), full_name = COALESCE(full_name, $4), updated_at = NOW()
@@ -181,17 +170,13 @@ router.post('/google', googleLimit, asyncHandler(async (req, res) => {
       );
     }
   }
-  if (!user && intent === 'owner') throw httpError(403, 'This Google account is not linked to the shop owner.');
+  if (user?.role === 'owner') throw httpError(403, OWNER_USES_PIN);
   if (!user) {
     [user] = await query(
       `INSERT INTO users (email, google_id, full_name, display_name, avatar_url, role)
        VALUES ($1, $2, $3, $4, $5, 'customer') RETURNING *`,
       [email, decoded.uid, decoded.name || null, (decoded.name || '').split(' ')[0]?.slice(0, 60) || null, decoded.picture || null],
     );
-  }
-  if (intent === 'owner' && user.role !== 'owner') throw httpError(403, 'This Google account is not the shop owner.');
-  if (user.role === 'owner' && user.must_change_pin) {
-    return res.json({ token: signTempToken(user, !!remember), user: publicUser(user), must_change_pin: true });
   }
   res.json({ token: signToken(user, !!remember), user: publicUser(user), needs_name: !user.display_name });
 }));

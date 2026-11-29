@@ -56,7 +56,7 @@ npm run dev
 
 - Website: http://localhost:5173 (Vite; `/api` is forwarded to the API)
 - API: http://localhost:3001 (try http://localhost:3001/api/health)
-- Owner dashboard: http://localhost:5173/dashboard/login. Sign in with the email or phone and the temporary PIN, then choose your own PIN.
+- Owner dashboard: http://localhost:5173/dashboard/login. Sign in with the owner phone number and the temporary PIN, then choose your own PIN. (The owner signs in with phone + PIN only — no email or Google.)
 
 To try the production build locally (including product link previews, gzip and the service worker):
 
@@ -75,7 +75,7 @@ npm run preview          # builds, then serves dist/ and the API on http://local
 | `npm run seed` | Fills the shop profile and settings only (safe for the live database) |
 | `npm run seed -- --samples` | Also adds sample radiators and reviews, for local testing (skips if products exist) |
 | `npm run seed -- --samples --force` | Deletes all products, reviews and analytics, then re-adds the samples (local testing only) |
-| `npm run set-pin -- <email or phone>` | Creates the owner account or resets its PIN (prints a temporary PIN) |
+| `npm run set-pin -- <phone>` | Creates the owner account or resets its PIN (prints a temporary PIN); adds the phone to an existing owner account that has none |
 | `npm run images` | Converts `images-src/` into WebP in `public/assets/images/` and rebuilds PWA icons |
 
 ---

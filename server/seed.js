@@ -282,7 +282,7 @@ try {
       avg_rating = COALESCE((SELECT ROUND(AVG(rating)::numeric, 1) FROM product_reviews r WHERE r.product_id = p.id AND r.status = 'Published'), 0),
       review_count = (SELECT COUNT(*) FROM product_reviews r WHERE r.product_id = p.id AND r.status = 'Published')`);
   console.log(`Created ${SAMPLE_REVIEWS.length} sample reviews.`);
-  console.log('Next: create the owner account with  npm run set-pin -- <email or phone>');
+  console.log('Next: create the owner account with  npm run set-pin -- <owner phone number>');
   process.exit(0);
 } catch (err) {
   console.error('Seed failed:', err);
