@@ -225,6 +225,18 @@ router.post('/:id/lead', leadLimit, asyncHandler(async (req, res) => {
 
 // ---- Owner ------------------------------------------------------------------
 
+/** The car brand must be one from Site settings → Vehicle brands & models. Returns it in the saved spelling. */
+async function checkCarBrand(brand) {
+  if (!brand) return brand;
+  const [row] = await query(`SELECT value FROM site_settings WHERE key = 'vehicle_taxonomy'`);
+  const known = Object.keys(row?.value || {});
+  const match = known.find((b) => b.toLowerCase() === brand.toLowerCase());
+  if (!match) {
+    throw httpError(400, `"${brand}" is not in your car brand list. Pick a brand from the suggestions, or add it first in Site settings → Vehicle brands & models.`);
+  }
+  return match;
+}
+
 /** Validate and normalise a product body. existingImages: stored data URLs for an edit. */
 function parseProductBody(b, existingImages = [], productId = null) {
   // The shop sells radiators only; they are stored as main_type 'parts'.
@@ -277,6 +289,7 @@ const compatInsert = (idExpr, list) => list.map((c) => [
 
 router.post('/', requireOwner, asyncHandler(async (req, res) => {
   const p = parseProductBody(req.body || {});
+  p.brand = await checkCarBrand(p.brand);
   const results = await transaction([
     [`INSERT INTO products (slug, main_type, name, brand, category, part_number, condition, price, stock, status, featured, images, description, compatibility_text)
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
@@ -313,6 +326,7 @@ router.put('/:id', requireOwner, asyncHandler(async (req, res) => {
   const [existing] = await query(`SELECT images FROM products WHERE id = $1`, [id]);
   if (!existing) throw httpError(404, 'Product not found');
   const p = parseProductBody(req.body || {}, existing.images || [], id);
+  p.brand = await checkCarBrand(p.brand);
   await transaction([
     [`UPDATE products SET slug = $2, main_type = $3, name = $4, brand = $5, category = $6, part_number = $7, condition = $8,
         price = $9, stock = $10, status = $11, featured = $12, images = $13, description = $14, compatibility_text = $15, updated_at = NOW()

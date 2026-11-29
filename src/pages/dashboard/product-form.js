@@ -77,7 +77,8 @@ export async function renderForm(ui, id) {
         <div class="field ac-field"><label for="pf-brand">Car brand</label>
           <input id="pf-brand" name="brand" class="input" maxlength="100" value="${escapeHtml(p.brand || '')}" placeholder="Start typing, e.g. Toyota"
             autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pf-brand-list" />
-          <ul class="autocomplete brand-suggest" id="pf-brand-list" role="listbox" aria-label="Car brands" hidden></ul></div>
+          <ul class="autocomplete brand-suggest" id="pf-brand-list" role="listbox" aria-label="Car brands" hidden></ul>
+          <p class="field-error" id="pf-brand-err" data-field-error="brand" role="alert" hidden></p></div>
         <div class="field"><label for="pf-cat">Vehicle type *</label>
           <select id="pf-cat" name="category" class="select" required>
             <option value="">Choose a vehicle type</option>
@@ -176,6 +177,11 @@ export async function renderForm(ui, id) {
       if (p.name.length < 3) return ['Enter a radiator name (at least 3 characters).', 'name'];
       if (!p.category) return ['Choose a vehicle type.', 'category'];
       if (!(Number(p.price) > 0)) return ['Enter a price greater than 0.', 'price'];
+      if (p.brand) {
+        const known = knownBrand(p.brand);
+        if (!known) return [brandError(p.brand), 'brand'];
+        p.brand = known;
+      }
     }
     if (step === 2 && !p.universal_fit && !p.compatibility.length) return 'Add at least one vehicle, or tick Universal fit.';
     if (step === 3 && !p.images.length) return 'Add at least one photo so customers can see the radiator.';
@@ -186,7 +192,10 @@ export async function renderForm(ui, id) {
     const [msg, field] = Array.isArray(res) ? res : [res];
     errorEl().textContent = msg;
     form.querySelectorAll('[aria-invalid]').forEach((el) => el.removeAttribute('aria-invalid'));
+    form.querySelectorAll('[data-field-error]').forEach((el) => { el.hidden = true; el.textContent = ''; });
     if (field && form[field]) { form[field].setAttribute('aria-invalid', 'true'); form[field].focus(); }
+    const under = field && form.querySelector(`[data-field-error="${field}"]`);
+    if (under) { under.textContent = msg; under.hidden = false; notify(msg); }
   };
 
   async function save() {
@@ -258,6 +267,16 @@ export async function renderForm(ui, id) {
     if (step === 2 && e.target.name === 'universal_fit') form.querySelector('[data-fit-area]').hidden = e.target.checked;
   });
 
+  // One toast per message: leaving the box and pressing Next in the same moment should not stack two.
+  let lastToast = { msg: '', at: 0 };
+  const notify = (msg) => {
+    if (lastToast.msg === msg && Date.now() - lastToast.at < 2000) return;
+    lastToast = { msg, at: Date.now() };
+    showToast(msg, 'error');
+  };
+  const knownBrand = (value) => Object.keys(tax).find((b) => b.toLowerCase() === String(value).trim().toLowerCase());
+  const brandError = (value) => `"${value}" is not in your car brand list. Pick a brand from the suggestions, or add it first in Site settings → Vehicle brands & models.`;
+
   // Car-brand suggestions under the Brand box (from Site settings → Vehicle brands & models).
   function bindBrandSuggest() {
     const input = form.querySelector('#pf-brand');
@@ -275,15 +294,29 @@ export async function renderForm(ui, id) {
         list.querySelector(`#pf-brand-opt-${i}`)?.scrollIntoView({ block: 'nearest' });
       } else input.removeAttribute('aria-activedescendant');
     };
-    const choose = (name) => { input.value = name; close(); };
+    const choose = (name) => { input.value = name; setErr(''); close(); };
+    const err = form.querySelector('#pf-brand-err');
+    const setErr = (msg) => {
+      err.textContent = msg || '';
+      err.hidden = !msg;
+      if (msg) { input.setAttribute('aria-invalid', 'true'); input.setAttribute('aria-describedby', 'pf-brand-err'); }
+      else { input.removeAttribute('aria-invalid'); input.removeAttribute('aria-describedby'); }
+    };
     const show = () => {
       const q = input.value.trim().toLowerCase();
       if (!q) { close(); return; }
       const starts = brands.filter((b) => b.toLowerCase().startsWith(q));
       const inside = brands.filter((b) => !b.toLowerCase().startsWith(q) && b.toLowerCase().includes(q));
       matches = [...starts, ...inside].slice(0, 8);
-      // Nothing to suggest, or the box already holds exactly that brand.
-      if (!matches.length || (matches.length === 1 && matches[0].toLowerCase() === q && input.value === matches[0])) { close(); return; }
+      if (!matches.length) {
+        list.innerHTML = `<li class="brand-nomatch" role="presentation">${icon('warn')}<span>No car brand matches "${escapeHtml(input.value.trim())}". Check the spelling, or add it in Site settings → Vehicle brands & models.</span></li>`;
+        list.hidden = false;
+        input.setAttribute('aria-expanded', 'true');
+        setActive(-1);
+        return;
+      }
+      // The box already holds exactly that brand.
+      if ((matches.length === 1 && matches[0].toLowerCase() === q && input.value === matches[0])) { close(); return; }
       list.innerHTML = matches.map((b, i) => {
         const at = b.toLowerCase().indexOf(q);
         const label = `${escapeHtml(b.slice(0, at))}<strong>${escapeHtml(b.slice(at, at + q.length))}</strong>${escapeHtml(b.slice(at + q.length))}`;
@@ -294,9 +327,10 @@ export async function renderForm(ui, id) {
       setActive(0);
     };
 
-    input.addEventListener('input', show);
+    input.addEventListener('input', () => { setErr(''); show(); });
     input.addEventListener('keydown', (e) => {
       if (list.hidden) { if (e.key === 'ArrowDown') { e.preventDefault(); show(); } return; }
+      if (!list.querySelector('[role="option"]')) { if (e.key === 'Escape') { e.preventDefault(); close(); } return; }
       if (e.key === 'ArrowDown') { e.preventDefault(); setActive(Math.min(matches.length - 1, active + 1)); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(Math.max(0, active - 1)); }
       else if ((e.key === 'Enter' || e.key === 'Tab') && active >= 0) { if (e.key === 'Enter') e.preventDefault(); choose(matches[active]); }
@@ -309,9 +343,15 @@ export async function renderForm(ui, id) {
     });
     input.addEventListener('blur', () => {
       // Match the saved spelling: "toyota" becomes "Toyota".
-      const exact = brands.find((b) => b.toLowerCase() === input.value.trim().toLowerCase());
+      const value = input.value.trim();
+      const exact = brands.find((b) => b.toLowerCase() === value.toLowerCase());
       if (exact) input.value = exact;
       close();
+      if (value && !exact) {
+        const msg = brandError(value);
+        setErr(msg);
+        notify(msg);
+      }
     });
   }
 
