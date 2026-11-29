@@ -4,11 +4,20 @@ import { query } from '../db.js';
 import { requireAuth, signToken, signTempToken } from '../middleware/auth.js';
 import { verifyGoogleIdToken } from '../firebase-admin.js';
 import {
-  asyncHandler, httpError, isEmail, normalizePhone, phoneDigits, isWeakPin, rateLimit, trimOrNull,
+  asyncHandler, httpError, isEmail, normalizePhone, phoneDigits, isWeakPin, rateLimit, trimOrNull, clientIp,
 } from '../utils.js';
 
 const router = Router();
 const signInLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, message: 'Too many sign-in attempts. Please wait 15 minutes and try again.' });
+// Customer limits. Many phones in Ghana share one public IP (mobile networks), so per-IP caps are generous
+// and the tight cap is per IP + email. Wrong passwords also lock that one account in the database.
+const WAIT = 'Too many sign-in attempts. Please wait 15 minutes and try again.';
+const ipEmail = (req) => `${clientIp(req)}|${String(req.body?.email || '').trim().toLowerCase()}`;
+const emailStartLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 60, message: WAIT });
+const emailLoginLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, message: WAIT, key: ipEmail });
+const emailIpLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 60, message: WAIT });
+const registerLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 5, message: WAIT, key: ipEmail });
+const googleLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 60, message: WAIT });
 
 const LOCK_MINUTES = 15;
 const MAX_PIN_ATTEMPTS = 5;
@@ -34,22 +43,91 @@ async function findByIdentifier(identifier) {
   return { user, email: null, phone };
 }
 
-// Step 1: one field, email or phone.
+// Owner login step 1: email or phone → ask for the PIN. Customers sign in with Google or email + password instead.
 router.post('/identify', signInLimit, asyncHandler(async (req, res) => {
-  const { identifier, remember, intent } = req.body || {};
-  const found = await findByIdentifier(identifier);
-  let user = found.user;
-
+  const { identifier, intent } = req.body || {};
+  const { user } = await findByIdentifier(identifier);
   if (user?.role === 'owner') return res.json({ next: 'pin' });
   if (intent === 'owner') throw httpError(403, 'No shop owner account matches that email or phone.');
+  throw httpError(400, 'Please sign in with Google, or with your email and password.');
+}));
 
-  if (!user) {
+// ---- Customer email + password ----
+// The password is for this website only. We never ask for (or could check) someone's email account password.
+const MAX_LOGIN_ATTEMPTS = 5;
+const COMMON_PASSWORDS = new Set(['password', 'password1', '12345678', '123456789', '1234567890', 'qwertyui', 'qwerty123', '11111111', '00000000', 'iloveyou', 'abc12345', 'password123', 'ghana123', 'accra123']);
+
+function cleanEmail(value) {
+  const email = String(value || '').trim().toLowerCase();
+  if (!isEmail(email)) throw httpError(400, 'Enter a valid email address, e.g. you@example.com.');
+  return email;
+}
+
+function checkNewPassword(password, email) {
+  const pw = String(password || '');
+  if (pw.length < 8) throw httpError(400, 'Use at least 8 characters for your password.');
+  if (pw.length > 128) throw httpError(400, 'That password is too long (128 characters at most).');
+  if (/^(.)\1+$/.test(pw) || COMMON_PASSWORDS.has(pw.toLowerCase())) throw httpError(400, 'That password is too easy to guess. Try a longer one, or a short phrase.');
+  if (email && pw.toLowerCase() === email.split('@')[0]) throw httpError(400, 'Do not use your email name as the password.');
+  return pw;
+}
+
+// Step 1 (email): tells the sign-in box which step to show next.
+router.post('/email/start', emailStartLimit, asyncHandler(async (req, res) => {
+  const email = cleanEmail(req.body?.email);
+  const [user] = await query(`SELECT role, password_hash, google_id FROM users WHERE LOWER(email) = $1`, [email]);
+  if (user?.role === 'owner') return res.json({ next: 'owner' });
+  if (user?.password_hash) return res.json({ next: 'password' });
+  if (user?.google_id) return res.json({ next: 'google' });
+  res.json({ next: 'create' }); // new customer (or an older account that never had a password)
+}));
+
+// Step 2a: sign in with an existing password.
+router.post('/email/login', emailIpLimit, emailLoginLimit, asyncHandler(async (req, res) => {
+  const email = cleanEmail(req.body?.email);
+  const { password, remember } = req.body || {};
+  const [user] = await query(`SELECT * FROM users WHERE LOWER(email) = $1`, [email]);
+  if (!user || user.role === 'owner' || !user.password_hash) throw httpError(401, 'Email or password is incorrect.');
+
+  if (user.login_locked_until && new Date(user.login_locked_until) > new Date()) {
+    const mins = Math.ceil((new Date(user.login_locked_until) - Date.now()) / 60000);
+    throw httpError(423, `Too many wrong passwords. Try again in ${mins} minute${mins === 1 ? '' : 's'}.`);
+  }
+  const ok = await bcrypt.compare(String(password || ''), user.password_hash);
+  if (!ok) {
+    const attempts = (user.failed_login_attempts || 0) + 1;
+    if (attempts >= MAX_LOGIN_ATTEMPTS) {
+      await query(`UPDATE users SET failed_login_attempts = 0, login_locked_until = NOW() + ($2 || ' minutes')::interval WHERE id = $1`, [user.id, String(LOCK_MINUTES)]);
+      throw httpError(423, `Too many wrong passwords. Sign-in is locked for ${LOCK_MINUTES} minutes.`);
+    }
+    await query(`UPDATE users SET failed_login_attempts = $2 WHERE id = $1`, [user.id, attempts]);
+    const left = MAX_LOGIN_ATTEMPTS - attempts;
+    throw httpError(401, `Email or password is incorrect. ${left} ${left === 1 ? 'try' : 'tries'} left before a ${LOCK_MINUTES}-minute lock.`);
+  }
+  await query(`UPDATE users SET failed_login_attempts = 0, login_locked_until = NULL WHERE id = $1`, [user.id]);
+  res.json({ token: signToken(user, !!remember), user: publicUser(user), needs_name: !user.display_name });
+}));
+
+// Step 2b: create an account (or add a password to an older passwordless one).
+router.post('/email/register', emailIpLimit, registerLimit, asyncHandler(async (req, res) => {
+  const email = cleanEmail(req.body?.email);
+  const password = checkNewPassword(req.body?.password, email);
+  const remember = !!req.body?.remember;
+  let [user] = await query(`SELECT * FROM users WHERE LOWER(email) = $1`, [email]);
+  if (user?.role === 'owner') throw httpError(403, 'This is the shop owner account. Please use the owner login.');
+  if (user?.password_hash) throw httpError(409, 'This email already has a password. Sign in instead.');
+  if (user?.google_id) throw httpError(409, 'This email signs in with Google. Use "Continue with Google".');
+
+  const hash = await bcrypt.hash(password, 10);
+  if (user) {
+    [user] = await query(`UPDATE users SET password_hash = $2, updated_at = NOW() WHERE id = $1 RETURNING ${USER_FIELDS}`, [user.id, hash]);
+  } else {
     [user] = await query(
-      `INSERT INTO users (email, phone, role) VALUES ($1, $2, 'customer') RETURNING ${USER_FIELDS}`,
-      [found.email, found.phone],
+      `INSERT INTO users (email, password_hash, role) VALUES ($1, $2, 'customer') RETURNING ${USER_FIELDS}`,
+      [email, hash],
     );
   }
-  res.json({ token: signToken(user, !!remember), user: publicUser(user), needs_name: !user.display_name });
+  res.status(201).json({ token: signToken(user, remember), user: publicUser(user), needs_name: !user.display_name });
 }));
 
 // Owner PIN sign-in.
@@ -86,7 +164,7 @@ router.post('/login', signInLimit, asyncHandler(async (req, res) => {
 }));
 
 // Google sign-in: verify the Firebase ID token, then issue our own JWT.
-router.post('/google', signInLimit, asyncHandler(async (req, res) => {
+router.post('/google', googleLimit, asyncHandler(async (req, res) => {
   const { idToken, remember, intent } = req.body || {};
   if (!idToken) throw httpError(400, 'Missing Google token.');
   const decoded = await verifyGoogleIdToken(idToken);

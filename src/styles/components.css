@@ -427,3 +427,21 @@ body.is-dashboard .wa-float { display: none; }
 .map-pin { color: var(--brand-green); font-size: 40px; filter: drop-shadow(0 6px 6px rgba(0,0,0,.3)); transform: translateY(4px); }
 
 .p-card-body > [data-rating], .p-card.is-skeleton .p-card-body > .rating-inline { height: 24px; display: flex; align-items: center; }
+
+/* ---------- Customer sign-in ---------- */
+.btn-google .i { color: #4285F4; }
+.auth-or { display: flex; align-items: center; gap: 12px; margin: 18px 0 14px; color: var(--text-muted); font-size: var(--fs-xs); }
+.auth-or span { flex: 1; height: 1px; background: var(--border); }
+.auth-email-row {
+  display: flex; align-items: center; gap: 10px; padding: 10px 14px; margin-bottom: 16px; border-radius: var(--radius-pill);
+  background: var(--bg-soft); font-size: var(--fs-sm); font-weight: 600; min-width: 0;
+}
+.auth-email-row .i { color: var(--brand-green); flex: none; }
+.auth-email-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pw-wrap { position: relative; }
+.pw-wrap .input { padding-right: 52px; }
+.pw-toggle {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border: 0; border-radius: 50%;
+  background: transparent; color: var(--text-muted); display: grid; place-items: center;
+}
+.pw-toggle:hover { background: var(--bg-soft); color: var(--brand-black); }

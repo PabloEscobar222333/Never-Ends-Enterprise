@@ -8,13 +8,17 @@ const config = {
 
 export const googleSignInAvailable = () => !!(config.apiKey && config.authDomain && config.projectId);
 
+let modules = null;
+/** Fetch the Firebase code ahead of the tap, so the popup is not blocked for opening late. */
+export function preloadGoogle() {
+  modules ||= Promise.all([import('firebase/app'), import('firebase/auth')]);
+  return modules;
+}
+
 /** Opens the Google popup and returns a Firebase ID token for POST /api/auth/google. */
 export async function getGoogleIdToken() {
   if (!googleSignInAvailable()) throw new Error('Google sign-in is not set up yet.');
-  const [{ initializeApp, getApps }, { getAuth, GoogleAuthProvider, signInWithPopup, signOut }] = await Promise.all([
-    import('firebase/app'),
-    import('firebase/auth'),
-  ]);
+  const [{ initializeApp, getApps }, { getAuth, GoogleAuthProvider, signInWithPopup, signOut }] = await preloadGoogle();
   const app = getApps()[0] || initializeApp(config);
   const auth = getAuth(app);
   const provider = new GoogleAuthProvider();

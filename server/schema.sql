@@ -109,6 +109,11 @@ CREATE TABLE IF NOT EXISTS lead_tracking (
 -- Later additions go here as ADD COLUMN IF NOT EXISTS so old databases upgrade safely.
 ALTER TABLE products ADD COLUMN IF NOT EXISTS share_count INT DEFAULT 0;
 
+-- Customer email + password sign-in (password for this site only, stored as a bcrypt hash).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash VARCHAR(255);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_login_attempts INT DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS login_locked_until TIMESTAMPTZ;
+
 -- Photo count kept in its own column, so product lists never have to read the (large) photo data.
 -- A trigger keeps it in step whenever images is written; view/share counters do not fire it.
 ALTER TABLE products ADD COLUMN IF NOT EXISTS image_count INT;
