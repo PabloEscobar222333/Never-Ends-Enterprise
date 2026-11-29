@@ -198,3 +198,11 @@ body.is-dashboard { background: var(--bg-soft); }
 .auth-card { width: 100%; max-width: 420px; background: #fff; border-radius: var(--radius-2xl); padding: 32px 24px; box-shadow: var(--shadow-float); display: grid; gap: 18px; }
 .auth-card h1 { font-size: var(--fs-xl); }
 .pin-input { font-size: 2rem; letter-spacing: .8em; text-align: center; font-weight: 700; padding-left: .8em; min-height: 64px; }
+
+/* Car-brand suggestions under the product form's Brand box */
+.ac-field { position: relative; }
+.brand-suggest { top: calc(100% + 4px); max-height: 300px; list-style: none; margin: 0; }
+.brand-suggest .ac-item { padding: 6px 10px; }
+.brand-suggest .ac-icon { width: 32px; height: 32px; }
+.brand-suggest .ac-name { font-weight: 500; }
+.brand-suggest .ac-name strong { font-weight: 700; color: var(--brand-green); }

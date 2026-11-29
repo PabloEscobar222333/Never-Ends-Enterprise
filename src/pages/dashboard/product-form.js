@@ -44,9 +44,10 @@ export async function renderForm(ui, id) {
   const form = root.querySelector('[data-form]');
 
   const paintStepper = () => {
-    root.querySelectorAll('[data-step-ind]').forEach((li, i) => {
-      li.classList.toggle('is-done', i < step);
-      if (i === step) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
+    root.querySelectorAll('[data-step-ind]').forEach((li) => {
+      const n = Number(li.dataset.stepInd);
+      li.classList.toggle('is-done', n < step);
+      if (n === step) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
     });
   };
 
@@ -73,8 +74,10 @@ export async function renderForm(ui, id) {
       <div class="form-grid cols-2">
         <div class="field span-2"><label for="pf-name">Radiator name *</label>
           <input id="pf-name" name="name" class="input" maxlength="255" required value="${escapeHtml(p.name)}" placeholder="e.g. Toyota Corolla Radiator (Automatic)" /></div>
-        <div class="field"><label for="pf-brand">Brand</label>
-          <input id="pf-brand" name="brand" class="input" maxlength="100" value="${escapeHtml(p.brand || '')}" placeholder="e.g. Denso, Koyo" /></div>
+        <div class="field ac-field"><label for="pf-brand">Car brand</label>
+          <input id="pf-brand" name="brand" class="input" maxlength="100" value="${escapeHtml(p.brand || '')}" placeholder="Start typing, e.g. Toyota"
+            autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pf-brand-list" />
+          <ul class="autocomplete brand-suggest" id="pf-brand-list" role="listbox" aria-label="Car brands" hidden></ul></div>
         <div class="field"><label for="pf-cat">Vehicle type *</label>
           <select id="pf-cat" name="category" class="select" required>
             <option value="">Choose a vehicle type</option>
@@ -142,6 +145,7 @@ export async function renderForm(ui, id) {
   const paint = () => {
     paintStepper();
     form.innerHTML = steps[step]() + nav();
+    if (step === 1) bindBrandSuggest();
     if (step === 2) bindFitBuilder();
     if (step === 3) bindPhotos();
     form.querySelector('input:not([type=hidden]), select, textarea')?.focus({ preventScroll: true });
@@ -254,6 +258,63 @@ export async function renderForm(ui, id) {
     if (step === 2 && e.target.name === 'universal_fit') form.querySelector('[data-fit-area]').hidden = e.target.checked;
   });
 
+  // Car-brand suggestions under the Brand box (from Site settings → Vehicle brands & models).
+  function bindBrandSuggest() {
+    const input = form.querySelector('#pf-brand');
+    const list = form.querySelector('#pf-brand-list');
+    const brands = Object.keys(tax).sort((a, b) => a.localeCompare(b));
+    let matches = [];
+    let active = -1;
+
+    const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); active = -1; };
+    const setActive = (i) => {
+      active = i;
+      list.querySelectorAll('[role="option"]').forEach((li, j) => li.setAttribute('aria-selected', String(j === i)));
+      if (i >= 0) {
+        input.setAttribute('aria-activedescendant', `pf-brand-opt-${i}`);
+        list.querySelector(`#pf-brand-opt-${i}`)?.scrollIntoView({ block: 'nearest' });
+      } else input.removeAttribute('aria-activedescendant');
+    };
+    const choose = (name) => { input.value = name; close(); };
+    const show = () => {
+      const q = input.value.trim().toLowerCase();
+      if (!q) { close(); return; }
+      const starts = brands.filter((b) => b.toLowerCase().startsWith(q));
+      const inside = brands.filter((b) => !b.toLowerCase().startsWith(q) && b.toLowerCase().includes(q));
+      matches = [...starts, ...inside].slice(0, 8);
+      // Nothing to suggest, or the box already holds exactly that brand.
+      if (!matches.length || (matches.length === 1 && matches[0].toLowerCase() === q && input.value === matches[0])) { close(); return; }
+      list.innerHTML = matches.map((b, i) => {
+        const at = b.toLowerCase().indexOf(q);
+        const label = `${escapeHtml(b.slice(0, at))}<strong>${escapeHtml(b.slice(at, at + q.length))}</strong>${escapeHtml(b.slice(at + q.length))}`;
+        return `<li class="ac-item" role="option" id="pf-brand-opt-${i}" data-brand="${escapeHtml(b)}" aria-selected="false"><span class="ac-icon">${icon('car')}</span><span class="ac-name">${label}</span></li>`;
+      }).join('');
+      list.hidden = false;
+      input.setAttribute('aria-expanded', 'true');
+      setActive(0);
+    };
+
+    input.addEventListener('input', show);
+    input.addEventListener('keydown', (e) => {
+      if (list.hidden) { if (e.key === 'ArrowDown') { e.preventDefault(); show(); } return; }
+      if (e.key === 'ArrowDown') { e.preventDefault(); setActive(Math.min(matches.length - 1, active + 1)); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(Math.max(0, active - 1)); }
+      else if ((e.key === 'Enter' || e.key === 'Tab') && active >= 0) { if (e.key === 'Enter') e.preventDefault(); choose(matches[active]); }
+      else if (e.key === 'Escape') { e.preventDefault(); close(); }
+    });
+    // mousedown (not click) so the pick lands before the box loses focus.
+    list.addEventListener('mousedown', (e) => {
+      const li = e.target.closest('[data-brand]');
+      if (li) { e.preventDefault(); choose(li.dataset.brand); }
+    });
+    input.addEventListener('blur', () => {
+      // Match the saved spelling: "toyota" becomes "Toyota".
+      const exact = brands.find((b) => b.toLowerCase() === input.value.trim().toLowerCase());
+      if (exact) input.value = exact;
+      close();
+    });
+  }
+
   function bindFitBuilder() {
     const make = form.querySelector('#fb-make');
     const model = form.querySelector('#fb-model');
@@ -267,6 +328,11 @@ export async function renderForm(ui, id) {
       to.innerHTML = opts;
       [model, from, to].forEach((s) => { s.disabled = !make.value; });
     });
+    // Start the fitment picker on the car brand typed in step 1.
+    if (p.brand && tax[p.brand] && !p.compatibility.length) {
+      make.value = p.brand;
+      make.dispatchEvent(new Event('change'));
+    }
     form.querySelector('[data-add-fit]').addEventListener('click', () => {
       if (!make.value || !model.value) { showError('Choose a brand and model first.'); return; }
       let a = from.value;
