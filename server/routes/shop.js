@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { query } from '../db.js';
 import { requireOwner } from '../middleware/auth.js';
 import {
-  asyncHandler, httpError, normalizePhone, trimOrNull, isEmail, inGhana, validateImageDataUrl, sendImage, shopImageUrl, rateLimit, publicCache,
+  asyncHandler, httpError, normalizePhone, trimOrNull, isEmail, inGhana, validateImageDataUrl, serveImage, dropImageVariants, shopImageUrl, rateLimit, publicCache,
 } from '../utils.js';
 import { recordLead } from './products.js';
 
@@ -39,8 +39,11 @@ router.post('/lead', leadLimit, asyncHandler(async (req, res) => {
 router.get('/images/:kind', asyncHandler(async (req, res) => {
   const column = { logo: 'logo_url', cover: 'cover_url' }[req.params.kind];
   if (!column) throw httpError(404, 'Image not found');
-  const [row] = await query(`SELECT ${column} AS data FROM shop_profile WHERE id = 1`);
-  await sendImage(res, row?.data, { width: Number(req.query.w) || undefined, key: `shop/${req.params.kind}/${req.query.v || ''}` });
+  await serveImage(req, res, {
+    key: `s/${req.params.kind}`,
+    // FLOOR matches shopImageUrl, which builds ?v= from whole seconds.
+    load: async () => (await query(`SELECT ${column} AS data, FLOOR(EXTRACT(EPOCH FROM updated_at))::bigint AS v FROM shop_profile WHERE id = 1`))[0],
+  });
 }));
 
 function cleanHours(hours) {
@@ -100,6 +103,7 @@ router.put('/', requireOwner, asyncHandler(async (req, res) => {
      WHERE id = 1`,
     params,
   );
+  await dropImageVariants('s/'); // the logo/cover version changed with updated_at
   res.json(await loadShop());
 }));
 

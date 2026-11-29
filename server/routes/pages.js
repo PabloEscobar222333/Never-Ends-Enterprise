@@ -47,7 +47,7 @@ router.get('/product/:idslug', asyncHandler(async (req, res, next) => {
   const [product] = Number.isInteger(id) && id > 0
     ? await query(
       `SELECT id, slug, name, brand, category, part_number, condition, price, stock, description, compatibility_text,
-         avg_rating, review_count, updated_at, image_count
+         avg_rating, review_count, updated_at, image_count, EXTRACT(EPOCH FROM updated_at)::bigint AS v
        FROM products WHERE id = $1 AND status = 'Live'`, [id],
     ).catch(() => [])
     : [];
@@ -60,7 +60,7 @@ router.get('/product/:idslug', asyncHandler(async (req, res, next) => {
   const shop = await loadShop().catch(() => null);
   const shopName = shop?.name || 'Never Ends Enterprise';
   const url = `${base}/product/${product.id}-${product.slug}`;
-  const v = Math.floor(new Date(product.updated_at).getTime() / 1000);
+  const v = product.v; // same rounding as the API's photo URLs, so the preloaded photo is the one the page shows
   const image = Number(product.image_count) > 0 ? `${base}/api/products/${product.id}/og-image.jpg?v=${v}` : `${base}/icons/og-default.jpg`;
   const price = Number(product.price);
   const title = `${product.name} — ${formatCedis(price)} | ${shopName}`;
@@ -108,7 +108,7 @@ router.get('/product/:idslug', asyncHandler(async (req, res, next) => {
   const e = escapeHtml;
   const cover = Number(product.image_count) > 0 ? `/api/products/${product.id}/images/0?v=${v}` : null;
   const tags = `<!-- seo:start -->
-    ${cover ? `<link rel="preload" as="image" href="${e(`${cover}&w=800`)}" imagesrcset="${e(`${cover}&w=400 400w, ${cover}&w=800 800w, ${cover} 1200w`)}" imagesizes="(min-width: 960px) 560px, 100vw" fetchpriority="high" />` : ''}
+    ${cover ? `<link rel="preload" as="image" href="${e(`${cover}&w=800`)}" imagesrcset="${e(`${cover}&w=400 400w, ${cover}&w=800 800w, ${cover}&w=1200 1200w`)}" imagesizes="(min-width: 960px) 560px, 100vw" fetchpriority="high" />` : ''}
     <title>${e(title)}</title>
     <meta name="description" content="${e(description.slice(0, 300))}" />
     <link rel="canonical" href="${e(url)}" />

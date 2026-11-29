@@ -3,6 +3,7 @@ import { apiRequest } from '../../api.js';
 import { loadShop, setShop } from '../../state.js';
 import { icon } from '../../lib/icons.js';
 import { escapeHtml } from '../../lib/escape.js';
+import { imgUrl } from '../../lib/format.js';
 import { DAYS, DAY_NAMES } from '../../lib/hours.js';
 import { compressImage, dataUrlBytes } from '../../lib/image-compress.js';
 import { showToast } from '../../components/toast.js';
@@ -47,7 +48,7 @@ export async function render(ui) {
         ${['logo', 'cover'].map((k) => `
           <div class="field"><span class="field-label">${k === 'logo' ? 'Logo' : 'Cover photo'}</span>
             <div class="media-edit">
-              ${shop[`${k}_url`] ? `<img class="media-preview ${k === 'cover' ? 'is-wide' : ''}" data-preview="${k}" src="${escapeHtml(shop[`${k}_url`])}" alt="Current ${k}" />`
+              ${shop[`${k}_url`] ? `<img class="media-preview ${k === 'cover' ? 'is-wide' : ''}" data-preview="${k}" src="${escapeHtml(imgUrl(shop[`${k}_url`], 400))}" alt="Current ${k}" />`
                 : `<span class="media-preview ${k === 'cover' ? 'is-wide' : ''}" data-preview="${k}">${icon('image')}</span>`}
               <div style="display:grid;gap:6px">
                 <label class="btn btn-outline btn-sm">${icon('image')} Choose photo<input type="file" accept="image/*" class="sr-only" data-media="${k}" /></label>

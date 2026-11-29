@@ -311,7 +311,7 @@ function openLightbox(images, start, name) {
   box.setAttribute('aria-label', `${name} photos`);
   box.innerHTML = `
     <button type="button" class="icon-btn" data-close aria-label="Close photos">${icon('close')}</button>
-    <div class="lightbox-track">${images.map((src, i) => `<div class="lightbox-slide"><img src="${escapeHtml(src)}" alt="${escapeHtml(name)} — photo ${i + 1}" /></div>`).join('')}</div>`;
+    <div class="lightbox-track">${images.map((src, i) => `<div class="lightbox-slide"><img src="${escapeHtml(imgUrl(src, 1200))}" alt="${escapeHtml(name)} — photo ${i + 1}" decoding="async" /></div>`).join('')}</div>`;
   document.body.appendChild(box);
   document.documentElement.style.overflow = 'hidden';
   const track = box.querySelector('.lightbox-track');

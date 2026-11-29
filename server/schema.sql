@@ -135,3 +135,12 @@ CREATE INDEX IF NOT EXISTS idx_leads_type_date ON lead_tracking(type, created_at
 -- Real shop contact numbers replace the old seed placeholders (owner-entered numbers are never overwritten).
 UPDATE shop_profile SET phone = '+233548340794', updated_at = NOW() WHERE id = 1 AND (phone IS NULL OR phone = '+233240000000');
 UPDATE shop_profile SET whatsapp_phone = '+233277821203', updated_at = NOW() WHERE id = 1 AND (whatsapp_phone IS NULL OR whatsapp_phone = '+233240000000');
+
+-- Resized product/shop photos (WebP), so serving a photo never re-reads the whole photo array or re-runs the resize.
+-- key = p/<product>/<index>/<version>/<width> or s/<logo|cover>/<version>/<width>; data is base64.
+CREATE TABLE IF NOT EXISTS image_variants (
+  key VARCHAR(100) PRIMARY KEY,
+  mime VARCHAR(40) NOT NULL,
+  data TEXT NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);

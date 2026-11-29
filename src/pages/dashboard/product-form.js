@@ -5,7 +5,7 @@ import { apiRequest } from '../../api.js';
 import { loadSettings } from '../../state.js';
 import { icon } from '../../lib/icons.js';
 import { escapeHtml } from '../../lib/escape.js';
-import { productPath } from '../../lib/format.js';
+import { productPath, imgUrl } from '../../lib/format.js';
 import { compressImage, dataUrlBytes } from '../../lib/image-compress.js';
 import { makeOptions, modelOptions } from '../../components/vehicle-search.js';
 import { showToast } from '../../components/toast.js';
@@ -128,7 +128,7 @@ export async function renderForm(ui, id) {
       <div class="photo-grid" data-photos>
         ${p.images.map((img, i) => `
           <div class="photo-tile ${i === 0 ? 'is-cover' : ''}" draggable="true" data-idx="${i}">
-            <img src="${escapeHtml(img.src)}" alt="Photo ${i + 1}" />
+            <img src="${escapeHtml(imgUrl(img.src, 400))}" alt="Photo ${i + 1}" decoding="async" />
             ${i === 0 ? '<span class="badge ph-badge">Cover</span>' : ''}
             ${img.bytes ? `<span class="ph-size">${Math.round(img.bytes / 1024)} KB</span>` : ''}
             <div class="ph-actions">

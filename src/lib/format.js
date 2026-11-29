@@ -41,8 +41,8 @@ export function imgUrl(src, width) {
   return `${src}${src.includes('?') ? '&' : '?'}w=${width}`;
 }
 
-/** srcset for a product photo: 400 and 800 px versions, plus the original (≤1,200 px) for big screens. */
+/** srcset for a product photo: 400, 800 and 1,200 px WebP versions (the stored original is never sent). */
 export function imgSrcset(src) {
   if (!src || src === imgUrl(src, 400)) return '';
-  return `${imgUrl(src, 400)} 400w, ${imgUrl(src, 800)} 800w, ${src} 1200w`;
+  return `${imgUrl(src, 400)} 400w, ${imgUrl(src, 800)} 800w, ${imgUrl(src, 1200)} 1200w`;
 }

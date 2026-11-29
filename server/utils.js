@@ -1,4 +1,5 @@
 // Shared server helpers.
+import { query } from './db.js';
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -135,36 +136,125 @@ export function decodeDataUrl(value) {
 // s-maxage is what lets Vercel's edge serve repeat requests without running the function or touching the database.
 export const IMMUTABLE = 'public, max-age=31536000, s-maxage=31536000, immutable';
 
-/** Widths the site asks for (cards, gallery, thumbnails). Anything else is served full size. */
-export const IMAGE_WIDTHS = [160, 400, 800];
-const resized = new Map(); // small in-memory cache for warm server instances
-const RESIZED_MAX = 300;
+/**
+ * Widths the site asks for: 160 thumbnails, 400 cards, 800 gallery, 1200 big screens and the lightbox.
+ * Browsers are only ever sent these resized WebP versions; the stored original is just the source.
+ */
+export const IMAGE_WIDTHS = [160, 400, 800, 1200];
 
-export async function sendImage(res, dataUrl, { width, key } = {}) {
-  const decoded = decodeDataUrl(dataUrl);
-  if (!decoded) return res.status(404).json({ error: 'Image not found' });
-  let { buffer, mime } = decoded;
-  if (IMAGE_WIDTHS.includes(width) && !/svg/.test(mime)) {
-    const cacheKey = `${key}:${width}`;
-    let hit = key ? resized.get(cacheKey) : null;
-    if (!hit) {
-      try {
-        const { default: sharp } = await import('sharp');
-        const out = await sharp(buffer).rotate().resize({ width, height: width, fit: 'inside', withoutEnlargement: true })
-          .webp({ quality: 74 }).toBuffer();
-        hit = { buffer: out, mime: 'image/webp' };
-        if (key) {
-          if (resized.size >= RESIZED_MAX) resized.delete(resized.keys().next().value);
-          resized.set(cacheKey, hit);
-        }
-      } catch { /* sharp unavailable or bad image: fall back to the original */ }
-    }
-    if (hit) ({ buffer, mime } = hit);
-  }
+// Resized versions are kept in three layers, fastest first:
+//   1. Vercel's CDN and the browser (IMMUTABLE headers): most requests never reach the server.
+//   2. memory on a warm server instance.
+//   3. the image_variants table: one small row, so a CDN miss or a cold server skips both reading the whole
+//      photo array and resizing. Rows are written when the owner saves a product (warmProductImages), and
+//      otherwise on first request.
+// Variant keys carry the photo version (?v=), so a changed photo simply gets new keys.
+const memory = new Map();
+const MEMORY_MAX = 300;
+
+function remember(key, img) {
+  if (memory.size >= MEMORY_MAX) memory.delete(memory.keys().next().value);
+  memory.set(key, img);
+}
+
+/** original = { buffer, mime }. Returns the resized WebP, or the original when that is already smaller. */
+async function resizeImage(original, width) {
+  const { default: sharp } = await import('sharp');
+  const out = await sharp(original.buffer).rotate().resize({ width, height: width, fit: 'inside', withoutEnlargement: true })
+    .webp({ quality: 74, effort: 4 }).toBuffer();
+  if (out.length >= original.buffer.length && /jpeg|webp/.test(original.mime)) return original;
+  return { buffer: out, mime: 'image/webp' };
+}
+
+async function readVariant(key) {
+  const [row] = await query(`SELECT mime, data FROM image_variants WHERE key = $1`, [key]);
+  return row ? { mime: row.mime, buffer: Buffer.from(row.data, 'base64') } : null;
+}
+
+/** Stores variants: [[key, { mime, buffer }], ...]. Never throws (a missing table must not break images). */
+async function saveVariants(list) {
+  if (!list.length) return;
+  const params = [];
+  const values = list.map(([key, img]) => {
+    params.push(key, img.mime, img.buffer.toString('base64'));
+    return `($${params.length - 2}, $${params.length - 1}, $${params.length})`;
+  });
+  await query(`INSERT INTO image_variants (key, mime, data) VALUES ${values.join(', ')} ON CONFLICT (key) DO NOTHING`, params)
+    .catch((err) => console.warn('[images] could not store resized photos:', err.message));
+}
+
+function sendBuffer(res, { buffer, mime }) {
   res.setHeader('Content-Type', mime);
   res.setHeader('Cache-Control', IMMUTABLE);
   res.setHeader('Content-Length', buffer.length);
   return res.end(buffer);
+}
+
+/**
+ * Serves one stored photo. key names the photo without version (e.g. "p/12/0"); load() returns
+ * { data: <data URL>, v: <current version> }. With ?w= one of IMAGE_WIDTHS the resized WebP is sent.
+ */
+export async function serveImage(req, res, { key, load }) {
+  const width = IMAGE_WIDTHS.includes(Number(req.query.w)) ? Number(req.query.w) : null;
+  const v = String(req.query.v || '');
+  const variantKey = width ? `${key}/${v}/${width}` : null;
+
+  if (variantKey && v) {
+    const hit = memory.get(variantKey) || await readVariant(variantKey).catch(() => null);
+    if (hit) {
+      remember(variantKey, hit);
+      return sendBuffer(res, hit);
+    }
+  }
+
+  const src = await load();
+  const decoded = decodeDataUrl(src?.data);
+  if (!decoded) return res.status(404).json({ error: 'Image not found' });
+  if (!width || /svg/.test(decoded.mime)) return sendBuffer(res, decoded);
+
+  let out;
+  try {
+    out = await resizeImage(decoded, width);
+  } catch {
+    return sendBuffer(res, decoded); // sharp unavailable or unreadable photo: send the original
+  }
+  // Only keep it when the URL's version is the current one, so an old link can never pin a stale photo.
+  if (v && String(src.v) === v) {
+    remember(variantKey, out);
+    await saveVariants([[variantKey, out]]);
+  }
+  return sendBuffer(res, out);
+}
+
+/**
+ * Makes every resized version of a product's photos ahead of time (called after the owner saves),
+ * and drops versions of photos that are no longer current. Never throws.
+ */
+export async function warmProductImages(id) {
+  try {
+    const [row] = await query(`SELECT images, EXTRACT(EPOCH FROM updated_at)::bigint AS v FROM products WHERE id = $1`, [id]);
+    await query(`DELETE FROM image_variants WHERE key LIKE $1 AND split_part(key, '/', 4) <> $2`, [`p/${id}/%`, String(row?.v ?? '')]);
+    if (!row) return;
+    const jobs = [];
+    (row.images || []).forEach((dataUrl, idx) => {
+      const decoded = decodeDataUrl(dataUrl);
+      if (!decoded || /svg/.test(decoded.mime)) return;
+      for (const width of IMAGE_WIDTHS) {
+        const key = `p/${id}/${idx}/${row.v}/${width}`;
+        jobs.push(resizeImage(decoded, width).then((img) => [key, img], () => null));
+      }
+    });
+    const list = (await Promise.all(jobs)).filter(Boolean);
+    for (const [key, img] of list) remember(key, img);
+    await saveVariants(list);
+  } catch (err) {
+    console.warn('[images] could not prepare resized photos:', err.message);
+  }
+}
+
+/** Forgets stored versions of a product's photos (product deleted) or of the shop logo/cover (prefix "s/"). */
+export async function dropImageVariants(prefix) {
+  await query(`DELETE FROM image_variants WHERE key LIKE $1`, [`${prefix}%`]).catch(() => {});
 }
 
 /**

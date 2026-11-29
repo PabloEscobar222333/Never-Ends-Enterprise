@@ -160,6 +160,9 @@ Radiator categories (vehicle types: Saloon / Sedan, SUV & 4x4, Pickup, Van & Bus
 
 **Brand colours** live in `src/styles/tokens.css`. Change a value there and the whole site follows.
 **Image storage** is all in `server/utils.js` (validation, decoding, serving) so it can move to a storage service later.
+Browsers only ever get resized WebP versions (160 / 400 / 800 / 1200 px, `?w=`), never the stored original. Those are made
+when the owner saves a product and kept in the `image_variants` table, so a photo request is one small row read; on top of
+that, versioned URLs (`?v=`) are cached for a year by Vercel's CDN, the browser and the service worker.
 
 ---
 

@@ -44,7 +44,7 @@ export function initLayout() {
 /** The uploaded logo if there is one, otherwise the shop name as the two-line wordmark. */
 export function brandMarkInner(shop) {
   const name = (shop?.name || 'Never Ends Enterprise').trim();
-  if (shop?.logo_url) return `<img class="wordmark-logo" src="${escapeHtml(shop.logo_url)}" alt="${escapeHtml(name)}" />`;
+  if (shop?.logo_url) return `<img class="wordmark-logo" src="${escapeHtml(imgUrl(shop.logo_url, 400))}" alt="${escapeHtml(name)}" decoding="async" />`;
   const words = name.split(/\s+/);
   const top = words.length > 1 ? words.slice(0, -1).join(' ') : name;
   const bottom = words.length > 1 ? words[words.length - 1] : '';

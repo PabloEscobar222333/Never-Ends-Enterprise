@@ -1,6 +1,7 @@
 import { loadShop, loadSettings } from '../state.js';
 import { icon } from '../lib/icons.js';
 import { escapeHtml } from '../lib/escape.js';
+import { imgUrl, imgSrcset } from '../lib/format.js';
 import { setMeta } from '../lib/seo.js';
 import { mountShopMap } from '../components/map.js';
 import { renderVisit } from './home.js';
@@ -17,7 +18,7 @@ export async function render(main) {
     </div>
     <div class="container">
       <section class="about-hero on-dark">
-        ${shop.cover_url ? `<img class="about-cover" src="${escapeHtml(shop.cover_url)}" alt="" loading="lazy" />` : ''}
+        ${shop.cover_url ? `<img class="about-cover" src="${escapeHtml(imgUrl(shop.cover_url, 800))}" srcset="${escapeHtml(imgSrcset(shop.cover_url))}" sizes="100vw" alt="" loading="lazy" decoding="async" />` : ''}
         <span class="badge badge-tint" style="width:fit-content">${icon('pin')} Abossey Okai, Accra</span>
         <h1>${escapeHtml(shop.tagline || 'Radiators that keep your engine cool')}</h1>
         <p>${escapeHtml(shop.about || '')}</p>

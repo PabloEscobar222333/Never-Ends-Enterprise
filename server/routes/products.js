@@ -3,7 +3,7 @@ import { query, transaction, paramBuilder } from '../db.js';
 import { optionalAuth, requireOwner } from '../middleware/auth.js';
 import {
   asyncHandler, httpError, parseId, slugify, escapeLike, clampInt, toNumber, trimOrNull, rateLimit,
-  validateImageDataUrl, sendImage, publicCache, IMMUTABLE, decodeDataUrl, mapProduct, IMAGE_URLS_SQL, COVER_URL_SQL, MAX_IMAGES,
+  validateImageDataUrl, serveImage, warmProductImages, dropImageVariants, publicCache, IMMUTABLE, decodeDataUrl, mapProduct, IMAGE_URLS_SQL, COVER_URL_SQL, MAX_IMAGES,
 } from '../utils.js';
 
 const router = Router();
@@ -143,9 +143,12 @@ router.get('/:id/images/:idx', asyncHandler(async (req, res) => {
   const id = parseId(req.params.id);
   const idx = clampInt(req.params.idx, 0, MAX_IMAGES - 1, -1);
   if (idx < 0) throw httpError(404, 'Image not found');
-  const [row] = await query(`SELECT images[$2] AS data FROM products WHERE id = $1`, [id, idx + 1]);
-  const width = Number(req.query.w) || undefined;
-  await sendImage(res, row?.data, { width, key: `${id}/${idx}/${req.query.v || ''}` });
+  await serveImage(req, res, {
+    key: `p/${id}/${idx}`,
+    load: async () => (await query(
+      `SELECT images[$2] AS data, EXTRACT(EPOCH FROM updated_at)::bigint AS v FROM products WHERE id = $1`, [id, idx + 1],
+    ))[0],
+  });
 }));
 
 // Social preview image: the cover photo on a 1200 × 630 white canvas, JPEG.
@@ -165,7 +168,9 @@ router.get('/:id/og-image.jpg', asyncHandler(async (req, res) => {
     res.setHeader('Cache-Control', IMMUTABLE);
     res.end(out);
   } catch {
-    await sendImage(res, row.data); // fall back to the original cover
+    res.setHeader('Content-Type', decoded.mime); // fall back to the original cover
+    res.setHeader('Cache-Control', IMMUTABLE);
+    res.end(decoded.buffer);
   }
 }));
 
@@ -299,6 +304,7 @@ router.post('/', requireOwner, asyncHandler(async (req, res) => {
     ...compatInsert(`currval(pg_get_serial_sequence('products', 'id'))`, p.compatibility),
   ]);
   const id = results[0][0].id;
+  await warmProductImages(id); // resized photos ready before the first customer asks
   res.status(201).json({ id, slug: p.slug });
 }));
 
@@ -337,6 +343,7 @@ router.put('/:id', requireOwner, asyncHandler(async (req, res) => {
     [`DELETE FROM product_compatibility WHERE product_id = $1`, [id]],
     ...compatInsert(String(id), p.compatibility),
   ]);
+  await warmProductImages(id);
   res.json({ id, slug: p.slug });
 }));
 
@@ -359,6 +366,7 @@ router.delete('/:id', requireOwner, asyncHandler(async (req, res) => {
   const id = parseId(req.params.id);
   const rows = await query(`DELETE FROM products WHERE id = $1 RETURNING id`, [id]);
   if (!rows.length) throw httpError(404, 'Product not found');
+  await dropImageVariants(`p/${id}/`);
   res.json({ deleted: id });
 }));
 
