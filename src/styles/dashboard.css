@@ -10,7 +10,10 @@ body.is-dashboard { background: var(--bg-soft); }
   display: flex; align-items: center; gap: 12px; padding: 14px var(--gutter); min-height: 68px;
 }
 .dash-top h1 { font-size: var(--fs-lg); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dash-content { padding: 4px var(--gutter) 32px; max-width: 1120px; display: grid; gap: 16px; }
+@media (max-width: 479px) { .dash-top .btn-ghost > span { display: none; } } /* back links become arrow-only so the title has room */
+.dash-content { padding: 4px var(--gutter) 32px; max-width: 1120px; display: grid; gap: 16px;
+  grid-template-columns: minmax(0, 1fr); /* never wider than the screen, whatever a review, link or email contains */
+  overflow-wrap: break-word; }
 
 .dash-tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: grid; grid-template-columns: repeat(5, 1fr);
@@ -44,7 +47,7 @@ body.is-dashboard { background: var(--bg-soft); }
 }
 
 /* Panels */
-.panel { background: #fff; border-radius: var(--radius-xl); border: 1px solid rgba(227,232,228,.8); padding: clamp(16px, 2.5vw, 24px); display: grid; gap: 16px; min-width: 0; }
+.panel { background: #fff; border-radius: var(--radius-xl); border: 1px solid rgba(227,232,228,.8); padding: clamp(16px, 2.5vw, 24px); display: grid; gap: 16px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .panel > h2 { font-size: var(--fs-md); display: flex; align-items: center; gap: 6px 10px; justify-content: space-between; flex-wrap: wrap; }
 .panel-sub { color: var(--text-muted); font-size: var(--fs-sm); margin-top: -10px; }
 .form-grid { display: grid; gap: 14px; grid-template-columns: 1fr; }
@@ -138,6 +141,8 @@ body.is-dashboard { background: var(--bg-soft); }
 .tag { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 6px 0 14px; border-radius: var(--radius-pill); background: var(--brand-green-tint); color: var(--brand-green-dark); font-size: var(--fs-sm); font-weight: 600; }
 .tag button { width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(255,255,255,.7); display: grid; place-items: center; color: var(--brand-green-dark); }
 .tag button:hover { background: #fff; }
+.tag button { position: relative; }
+.tag button::after { content: ''; position: absolute; inset: -8px; } /* 44px finger target, same look */
 .fit-builder { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
 .fit-builder .btn { grid-column: 1 / -1; }
 @media (min-width: 720px) { .fit-builder { grid-template-columns: 1.2fr 1.2fr .8fr .8fr auto; align-items: end; } .fit-builder .btn { grid-column: auto; } }
@@ -167,6 +172,14 @@ body.is-dashboard { background: var(--bg-soft); }
 .hours-row { display: grid; grid-template-columns: 110px 1fr; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px dashed var(--border); }
 .hours-row .times { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .hours-row .times .select { width: auto; min-width: 128px; min-height: 44px; cursor: pointer; }
+@media (max-width: 479px) {
+  /* Phones: day switch on its own line, then "opens  to  closes" side by side at full width. */
+  .hours-row { grid-template-columns: 1fr; gap: 6px; }
+  .hours-row .times { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); flex-wrap: nowrap; }
+  .hours-row .times .select { min-width: 0; width: 100%; padding: 0 28px 0 12px; background-position: right 10px center; }
+  .fit-builder .select { padding: 0 28px 0 12px; background-position: right 10px center; }
+  .hours-row.is-closed .times { display: flex; }
+}
 .hours-row.is-closed .times .select, .hours-row.is-closed .times-to { display: none; }
 
 /* Media upload (logo / cover) */
@@ -178,7 +191,9 @@ body.is-dashboard { background: var(--bg-soft); }
 .loc-map { min-height: 320px; }
 .loc-tools { display: flex; gap: 8px; flex-wrap: wrap; }
 .loc-search { display: flex; gap: 8px; }
-.loc-search .input { flex: 1; }
+.loc-search { flex-wrap: wrap; }
+.loc-search .input { flex: 1 1 200px; min-width: 0; }
+.loc-tools .select { max-width: 100%; }
 .loc-status { font-size: var(--fs-sm); padding: 10px 14px; border-radius: var(--radius-lg); background: var(--bg-soft); }
 .loc-status.is-error { background: var(--danger-tint); color: #A1190F; }
 .loc-status.is-ok { background: var(--brand-green-tint); color: var(--brand-green-dark); }
@@ -212,3 +227,11 @@ body.is-dashboard { background: var(--bg-soft); }
 .ac-field .field-error { margin-top: 2px; }
 .fit-mode { margin: 4px 0 6px; max-width: 560px; }
 .fit-mode .field-hint { margin-top: 2px; }
+
+/* Phones */
+@media (max-width: 1023px) {
+  /* 16px text in fields stops iPhones zooming the page when a field is tapped. */
+  .dash :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { font-size: max(16px, 1em); }
+  /* Switches: the whole row is the finger target. */
+  .dash .switch { min-height: 44px; }
+}

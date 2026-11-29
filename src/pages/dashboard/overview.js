@@ -64,7 +64,7 @@ export async function render(ui) {
           <h2>Top products</h2>
           ${d.top_products.length ? `<ol class="rank-list">${d.top_products.map((p) => `
             <li><a href="${productPath(p)}" target="_blank" rel="noopener" style="color:var(--brand-black);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(p.name)}</a>
-            <span class="meta">${p.views} views · ${p.whatsapp} chats</span></li>`).join('')}</ol>`
+            <span class="meta">${p.views} view${p.views === 1 ? '' : 's'} · ${p.whatsapp} chat${p.whatsapp === 1 ? '' : 's'}</span></li>`).join('')}</ol>`
             : '<p class="muted">No product activity yet in this period.</p>'}
         </div>
         <div class="panel">

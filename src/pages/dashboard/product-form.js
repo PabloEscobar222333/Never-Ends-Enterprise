@@ -22,7 +22,7 @@ const MAX_BYTES = 2 * 1024 * 1024;
 
 export async function renderForm(ui, id) {
   ui.setTitle(id ? 'Edit radiator' : 'Add radiator');
-  ui.actions.innerHTML = `<a class="btn btn-ghost" href="/dashboard/products">${icon('arrow-left')} <span>All products</span></a>`;
+  ui.actions.innerHTML = `<a class="btn btn-ghost" href="/dashboard/products" aria-label="All products">${icon('arrow-left')} <span>All products</span></a>`;
 
   const settings = await loadSettings();
   const tax = settings.vehicle_taxonomy || {};
