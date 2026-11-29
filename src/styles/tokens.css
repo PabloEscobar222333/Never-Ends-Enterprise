@@ -1,0 +1,76 @@
+/* Arial tuned to Inter's size, so text does not jump or re-wrap when the web font arrives. */
+@font-face {
+  font-family: 'Inter Fallback';
+  src: local('Arial'), local('ArialMT'), local('Helvetica'), local('Roboto');
+  ascent-override: 90.49%;
+  descent-override: 22.56%;
+  line-gap-override: 0%;
+  size-adjust: 107.06%;
+}
+
+/* Design tokens — change a value here and the whole site follows.
+   Brand hex values are PLACEHOLDERS until the merchant confirms the exact shades. */
+:root {
+  /* Brand */
+  --brand-green: #0A7D3B;
+  --brand-green-dark: #075E2C;
+  --brand-green-tint: #E8F5EC;
+  --brand-black: #0B0B0B;
+
+  /* Text */
+  --text-main: #1A1A1A;
+  --text-muted: #5F6B63;
+  --text-on-dark: #FFFFFF;
+  --text-on-dark-muted: #B9C4BC;
+
+  /* Surfaces */
+  --white: #FFFFFF;
+  --bg-soft: #F5F7F5;
+  --bg-hero: #E6ECE7;
+  --bg-hero-2: #D5DED7;
+  --border: #E3E8E4;
+  --border-strong: #C9D2CB;
+
+  /* Status */
+  --star: #F5B301;
+  --danger: #D92D20;
+  --danger-tint: #FDECEA;
+  --warning: #B54708;
+  --warning-tint: #FEF4E6;
+
+  /* Shape (6 / 10 / 16 from the brief; 24 / 32 for the large rounded containers in the UI inspiration) */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-2xl: 32px;
+  --radius-pill: 9999px;
+
+  /* Elevation */
+  --shadow-sm: 0 1px 2px rgba(16, 24, 18, 0.06);
+  --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+  --shadow-soft: 0 10px 30px -12px rgba(16, 32, 20, 0.18);
+  --shadow-float: 0 24px 48px -16px rgba(16, 32, 20, 0.28);
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-fast: 0.15s;
+  --t: 0.2s;
+  --t-slow: 0.25s;
+
+  /* Type */
+  --font: 'Inter', 'Inter Fallback', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.875rem;
+  --fs-base: 1rem;
+  --fs-md: 1.125rem;
+  --fs-lg: 1.375rem;
+  --fs-xl: clamp(1.6rem, 1.2rem + 1.6vw, 2.25rem);
+  --fs-2xl: clamp(2rem, 1.3rem + 2.8vw, 3.25rem);
+  --fs-hero: clamp(2.5rem, 1.4rem + 4.6vw, 5rem);
+
+  /* Layout */
+  --container: 1280px;
+  --gutter: clamp(16px, 3vw, 28px);
+  --header-h: 68px;
+}

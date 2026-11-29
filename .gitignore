@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*service-account*.json
+*firebase-adminsdk*.json
+.data/
+.vercel/
+.DS_Store
+
+# Private planning docs
+*.docx
